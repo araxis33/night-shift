@@ -32,6 +32,7 @@ if (mode === 'night') {
   for (const s of await baseStocks()) {
     const c = closes[s.ticker];
     if (!c || !addr[s.symbol] || s.loss == null || s.loss >= TRAP) continue;
+    if (s.mult == null) { console.log(`${s.ticker}: no multiplier`); items[s.ticker] = { base: null, ref: c.ah ?? c.close }; continue; }
     const quote = await basePrice(addr[s.symbol]);
     const base = quote == null ? null : quote / s.mult; // per real share
     if (base == null) { console.log(`${s.ticker}: no quote`); continue; }

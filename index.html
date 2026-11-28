@@ -259,6 +259,9 @@ async function liveShares(sd) {
   const got = await Promise.all(parts.map((t) => getJSON(SHARES + t.join(',')).catch(() => ({}))));
   return Object.assign({}, ...got);
 }
+// Base price per real share. After a split one token holds several shares (SNDK 8:1 on 20 Nov: multiplier 8).
+// No usable multiplier → no price: dividing by a guessed 1 would show SNDK +701%.
+const perShare = (v) => { const m = Number(v?.chain?.multiplier); return v?.dex != null && Number.isFinite(m) && m > 0 ? v.dex / m : null; };
 const refPrice = (ticker, c, live) => (marketOpen() ? live[ticker]?.price ?? null : c ? c.ah ?? c.close : null);
 
 const DATA = Promise.all([getJSON(STOCK_DATA), getJSON('data/closes.json')])
@@ -277,7 +280,8 @@ async function renderTable() {
     if (v.dex == null || loss == null || !c) continue;
     if (loss >= TRAP) { traps.push({ ticker, loss }); continue; }
     const ref = refPrice(ticker, c, shares);
-    const base = v.dex / (v.chain?.multiplier || 1); // per real share: after a split one token can hold several
+    const base = perShare(v);
+    if (base == null) continue; // multiplier missing: no honest per-share price to show
     live.push({ ticker, symbol, base, close: c.close, closeAt: c.closeAt, ref, gap: ref ? (base / ref - 1) * 100 : null, keep: 1000 * (1 - loss / 100) });
   }
   live.sort((a, b) => Math.abs(b.gap ?? 0) - Math.abs(a.gap ?? 0));
@@ -352,9 +356,9 @@ document.addEventListener('click', (e) => {
   if (b && ADDR[b.dataset.sym]) NightTrade.open(ADDR[b.dataset.sym], b.dataset.sym, b.dataset.trade);
 });
 </script>
-<script src="stock.js?v=4"></script>
-<script src="basket.js?v=5"></script>
-<script src="game.js?v=1"></script>
+<script src="stock.js?v=5"></script>
+<script src="basket.js?v=6"></script>
+<script src="game.js?v=2"></script>
 <script>
 // Tabs live in the address: #now, #stock/AMD — so a stock can be linked to.
 let lastStock = null;

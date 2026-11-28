@@ -32,15 +32,17 @@
   // ---------------------------------------------------------------- the basket
   function candidates() {
     if (!st.parsed || !st.sd) return { rows: [], left: [] };
-    const rows = [], left = [];
+    const rows = [], left = [], blind = [];
     for (const [s, w] of Object.entries(st.parsed.weights || {})) {
       const v = st.sd.items[s], t = BY_S[s], c = st.cl.items[s.replace(/c$/, '')];
       if (!v || !t || w <= 0) continue;
       if (v.dex == null || !v.rt || v.rt.loss >= TRAP) { left.push({ s, loss: v.rt ? v.rt.loss : null }); continue; }
       const ref = refPrice(s.replace(/c$/, ''), c, st.live);
-      rows.push({ s, t, w, dex: v.dex, ref, gap: ref ? (v.dex / (v.chain?.multiplier || 1) / ref - 1) * 100 : null, rt: v.rt.loss });
+      const per = perShare(v), mult = per != null ? v.dex / per : null; // shares in one token (8 for SNDK)
+      if (per == null) { blind.push(s); continue; } // no ratio: no honest price, value or gap
+      rows.push({ s, t, w, dex: v.dex, ref, mult, gap: ref && per != null ? (per / ref - 1) * 100 : null, rt: v.rt.loss });
     }
-    return { rows, left };
+    return { rows, left, blind };
   }
   // The toggle: keep everything, skip what costs 2% or more over its last trade, or keep only the fair ones.
   function inMode(r) {
@@ -49,12 +51,12 @@
     return st.mode === 'skip' ? g < PRICEY : Math.abs(g) < PRICEY;
   }
   function basket() {
-    const { rows, left } = candidates();
+    const { rows, left, blind } = candidates();
     const kept = rows.filter(inMode), skipped = rows.filter((r) => !inMode(r));
     const tot = kept.reduce((a, r) => a + r.w, 0);
     kept.forEach((r) => { r.share = r.w / tot; r.usd = st.amount * r.share; r.qty = r.usd / r.dex; });
     kept.sort((a, b) => b.share - a.share || Math.abs(b.gap || 0) - Math.abs(a.gap || 0));
-    return { kept, skipped, left };
+    return { kept, skipped, left, blind };
   }
 
   // ---------------------------------------------------------------- drawing
@@ -94,9 +96,9 @@
     if (!st.parsed || !st.sd) return;
     const p = st.parsed;
     $('bkChips').innerHTML = p.why.map((w) => `<span class="chip">${esc(w)}</span>`).join('') + (p.dropped || []).map((s) => `<span class="chip x">${esc(s.replace(/c$/, ''))}</span>`).join('');
-    const { kept, skipped, left } = basket();
+    const { kept, skipped, left, blind } = basket();
     if (!kept.length) {
-      $('bkList').innerHTML = `<h3>Your basket</h3><p>${p.weights && Object.keys(p.weights).length ? 'Nothing left in the basket with this filter.' : 'No stock matched that. Try a company, a ticker or a theme: ai, chips, cloud, games, space, bitcoin…'}</p>`;
+      $('bkList').innerHTML = `<h3>Your basket</h3><p>${blind.length ? `${blind.map((s) => esc(BY_S[s] ? BY_S[s].co : s)).join(', ')} matched but ${blind.length > 1 ? 'are' : 'is'} left out: how many shares one token holds did not load, so there is no fair price to show.` : p.weights && Object.keys(p.weights).length ? 'Nothing left in the basket with this filter.' : 'No stock matched that. Try a company, a ticker or a theme: ai, chips, cloud, games, space, bitcoin…'}</p>`;
       $('bkPrem').innerHTML = ''; $('bkBuy').innerHTML = ''; $('bkPrem').hidden = $('bkBuy').hidden = true;
       return;
     }
@@ -115,11 +117,13 @@
       ${rest.length ? `<tr><td class="dim" colspan="6" style="white-space:normal">+ ${rest.map((r) => r.s.replace(/c$/, '')).join(', ')} at ${(rest[0].share * 100).toFixed(1)}%${rest.every((r) => r.share === rest[0].share) ? ' each' : ' or less'}, ${rest.every((r) => Math.abs(r.gap || 0) < 1) ? 'all within ±1%' : 'gaps ' + rest.map((r) => pct(r.gap || 0)).join(', ')}</td></tr>` : ''}
       </table>
       ${skipped.length ? `<p>Skipped by the filter: ${skipped.map((r) => r.s.replace(/c$/, '') + ' ' + pct(r.gap)).join(', ')}.</p>` : ''}
-      ${left.length ? `<p>${left.map((l) => esc(BY_S[l.s] ? BY_S[l.s].co : l.s)).join(', ')} matched but ${left.length > 1 ? 'are' : 'is'} left out: buy $1,000 and sell it back on Base and you lose ${l0(left)}.</p>` : ''}`;
+      ${left.length ? `<p>${left.map((l) => esc(BY_S[l.s] ? BY_S[l.s].co : l.s)).join(', ')} matched but ${left.length > 1 ? 'are' : 'is'} left out: buy $1,000 and sell it back on Base and you lose ${l0(left)}.</p>` : ''}
+      ${blind.length ? `<p>${blind.map((s) => esc(BY_S[s] ? BY_S[s].co : s)).join(', ')} matched but ${blind.length > 1 ? 'are' : 'is'} left out: how many shares one token holds did not load, so there is no fair price to show.</p>` : ''}`;
 
     // Tonight's premium: what the money buys, valued at each stock's last real trade.
-    const priced = kept.filter((r) => r.ref);
-    const atRef = priced.reduce((a, r) => a + r.qty * r.ref, 0), spent = priced.reduce((a, r) => a + r.usd, 0);
+    // qty counts tokens and ref is per share, so each token is worth mult shares.
+    const priced = kept.filter((r) => r.ref && r.mult);
+    const atRef = priced.reduce((a, r) => a + r.qty * r.mult * r.ref, 0), spent = priced.reduce((a, r) => a + r.usd, 0);
     const prem = atRef ? (spent / atRef - 1) * 100 : null;
     const over = kept.filter((r) => r.gap != null && Math.round(r.gap * 10) / 10 >= PRICEY), under = kept.filter((r) => r.gap != null && Math.round(r.gap * 10) / 10 <= -PRICEY);
     const names = (a) => a.map((r) => `${r.s.replace(/c$/, '')} (${pct(r.gap)})`).join(', ');
@@ -175,7 +179,7 @@
     if (!run) { box.innerHTML = '<h3>Last weekend</h3><p>No weekend on record yet.</p>'; return; }
     let called = 0, right = 0;
     for (const r of kept) {
-      const w = NightStock.weekendRow(run, r.s);
+      const w = NightStock.weekendRow(run, r.s, r.mult);
       if (!w || w.worst > 2 || Math.abs(w.night) < QUIET) continue;
       called++; if (Math.sign(w.night) === Math.sign(w.open)) right++;
     }

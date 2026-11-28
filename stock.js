@@ -39,7 +39,17 @@
     return weekendsP;
   }
 
-  function weekendRow(run, sym) {
+  // The price log keeps the token price, not the multiplier of that day. A split changes it once (SNDK: 1 → 8 on
+  // 20 Nov), and a weekend gap is far smaller than a split, so each logged price is read against whichever basis
+  // fits it: the old one (1) or today's multiplier.
+  function tokenShares(dex, share, m) {
+    if (!share) return null;
+    const r = dex / share;
+    if (!(Number.isFinite(m) && m > 0)) return Math.abs(r - 1) < 0.5 ? 1 : null; // today's ratio unknown: only rows that plainly read 1:1
+    return Math.abs(r / m - 1) < Math.abs(r - 1) ? m : 1;
+  }
+
+  function weekendRow(run, sym, mult) {
     // A stock listed mid-weekend is missing from the first snapshots; its Friday close is the same in any of them.
     const first = run.snaps[0], last = run.snaps[run.snaps.length - 1];
     const f = run.snaps.map((s) => s.rows.find((x) => x.s === sym)).find(Boolean);
@@ -48,7 +58,10 @@
     // The price being judged is the last one before the bell, so the market is judged at that moment: a pool
     // that went thin for an hour on Sunday says nothing about the price it showed on Monday morning.
     const worst = l.roundtrip_1000 == null ? Infinity : l.roundtrip_1000;
-    return { from: first.t, to: run.after.t, close: f.share, base: l.dex, monday: m.share, night: (l.dex / f.share - 1) * 100, open: (m.share / f.share - 1) * 100, worst };
+    const k = tokenShares(l.dex, l.share || f.share, mult);
+    if (k == null) return null;
+    const base = l.dex / k;
+    return { from: first.t, to: run.after.t, close: f.share, base, monday: m.share, night: (base / f.share - 1) * 100, open: (m.share / f.share - 1) * 100, worst };
   }
 
   function lendingHtml(st, sym) {
@@ -69,7 +82,7 @@
     const open = marketOpen();
     const trap = st.rt && st.rt.loss >= TRAP;
     const ref = refPrice(ticker, c, shares);
-    const per = st.dex != null ? st.dex / (st.chain?.multiplier || 1) : null; // per real share (SNDK 8:1 split: 1 token = 8 shares)
+    const per = perShare(st); // per real share (SNDK 8:1 split: 1 token = 8 shares)
     const gap = per != null && ref ? (per / ref - 1) * 100 : null;
     const [label, col] = trap ? ['no real market', 'var(--red)'] : gap == null ? ['–', '#7d8a97'] : verdict(gap);
     const n = nextOpen();
@@ -85,9 +98,9 @@
       tonight = `<div class="tonight">
         <div class="cell"><span>${c ? nyParts(new Date(c.closeAt * 1000)).wd.toUpperCase() + ' CLOSE' : 'LAST CLOSE'}</span><b>${c ? money(c.close) : '–'}</b></div>
         <div class="cell"><span>${open ? 'REAL SHARE' : 'AFTER-HOURS'}</span><b>${open ? (ref != null ? money(ref) : '–') : c && c.ah != null ? money(c.ah) : '–'}</b></div>
-        <div class="cell"><span>BASE NOW</span><b>${money(per)}</b></div>
+        <div class="cell"><span>BASE NOW</span><b>${per == null ? '–' : money(per)}</b></div>
         <div class="cell"><span>${open ? 'GAP TO REAL SHARE' : 'GAP TO LAST TRADE'}</span><b style="color:${col}">${gap == null ? '–' : pct(gap)}</b></div></div>
-        <p>${open ? (gap == null ? 'Wall Street is open. The live share did not load, so there is no gap to show.' : `Wall Street is open: on Base, ${ticker} sits ${Math.abs(gap) < 0.05 ? 'right at' : Math.abs(gap).toFixed(1) + '% ' + (gap > 0 ? 'above' : 'below')} the live share.`)
+        <p>${per == null ? 'How many shares one token holds did not load, so there is no per-share price or gap to show.' : open ? (gap == null ? 'Wall Street is open. The live share did not load, so there is no gap to show.' : `Wall Street is open: on Base, ${ticker} sits ${Math.abs(gap) < 0.05 ? 'right at' : Math.abs(gap).toFixed(1) + '% ' + (gap > 0 ? 'above' : 'below')} the live share.`)
           : gap == null ? '' : Math.abs(gap) < QUIET ? `On Base, ${ticker} sits right at its last real trade.`
           : `On Base, ${ticker} costs ${Math.abs(gap).toFixed(1)}% ${gap > 0 ? 'more' : 'less'} than its last real trade. Wall Street opens ${n ? utcTime(n) : 'next weekday'} — then we see who was right.`}</p>`;
     }
@@ -114,10 +127,10 @@
 
     const runs = await loadWeekends();
     if (location.hash !== '#stock/' + ticker) return; // moved on while the log loaded
-    const rows = runs.map((r) => weekendRow(r, sym)).filter(Boolean).reverse().slice(0, 5);
+    const rows = runs.map((r) => weekendRow(r, sym, Number(st.chain?.multiplier))).filter(Boolean).reverse().slice(0, 5);
     // The weekend in progress: there has been a close since the last recorded open, and the market is still shut.
     const lastTo = rows.length ? rows[0].to : 0;
-    const live = !open && c && c.closeAt > lastTo && !trap;
+    const live = !open && c && c.closeAt > lastTo && !trap && per != null;
     const verdictCell = (r) => {
       if (r.worst > THIN_RT) return `<td class="dim">no<span class="wide"> real</span> market<span class="wide">${isFinite(r.worst) ? ` (−${r.worst.toFixed(0)}% round trip)` : ''}</span></td>`;
       if (Math.abs(r.night) < QUIET) return '<td class="dim"><span class="wide">stayed </span>flat</td>';
