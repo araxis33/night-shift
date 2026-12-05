@@ -1,0 +1,42 @@
+{
+ "date": "2026-12-07",
+ "lockAt": 1796653500,
+ "at": 1796433693,
+ "stocks": [
+  {
+   "ticker": "MSTR",
+   "name": "Strategy",
+   "close": 64.4,
+   "ah": 61.06,
+   "ref": 61.06
+  },
+  {
+   "ticker": "SNDK",
+   "name": "SanDisk",
+   "close": 102.46,
+   "ah": 98.35,
+   "ref": 98.35
+  },
+  {
+   "ticker": "NVDA",
+   "name": "NVIDIA",
+   "close": 138.81,
+   "ah": 133.63,
+   "ref": 133.63
+  },
+  {
+   "ticker": "BE",
+   "name": "Bloom Energy",
+   "close": 215.51,
+   "ah": 209.3,
+   "ref": 209.3
+  },
+  {
+   "ticker": "AMD",
+   "name": "AMD",
+   "close": 451.14,
+   "ah": 441.1,
+   "ref": 441.1
+  }
+ ]
+}
