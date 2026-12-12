@@ -1,0 +1,42 @@
+{
+ "date": "2026-12-14",
+ "lockAt": 1797258300,
+ "at": 1797038487,
+ "stocks": [
+  {
+   "ticker": "MSTR",
+   "name": "Strategy",
+   "close": 60.16,
+   "ah": 61.51,
+   "ref": 61.51
+  },
+  {
+   "ticker": "ORCL",
+   "name": "Oracle",
+   "close": 97.18,
+   "ah": 98.3544,
+   "ref": 98.3544
+  },
+  {
+   "ticker": "SNDK",
+   "name": "SanDisk",
+   "close": 85.59,
+   "ah": 86.2491,
+   "ref": 86.2491
+  },
+  {
+   "ticker": "TSLA",
+   "name": "Tesla",
+   "close": 349.17,
+   "ah": 351.541,
+   "ref": 351.541
+  },
+  {
+   "ticker": "LULU",
+   "name": "Lululemon",
+   "close": 95.68,
+   "ah": 96.3021,
+   "ref": 96.3021
+  }
+ ]
+}
