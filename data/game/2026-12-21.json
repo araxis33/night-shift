@@ -1,0 +1,42 @@
+{
+ "date": "2026-12-21",
+ "lockAt": 1797863100,
+ "at": 1797643297,
+ "stocks": [
+  {
+   "ticker": "MSTR",
+   "name": "Strategy",
+   "close": 59.15,
+   "ah": 60.9981,
+   "ref": 60.9981
+  },
+  {
+   "ticker": "HIMS",
+   "name": "Hims & Hers",
+   "close": 13.31,
+   "ah": 13.59,
+   "ref": 13.59
+  },
+  {
+   "ticker": "ANT",
+   "name": "Anthropic",
+   "close": 155.07,
+   "ah": 153.91,
+   "ref": 153.91
+  },
+  {
+   "ticker": "AMZN",
+   "name": "Amazon",
+   "close": 264.38,
+   "ah": 266.17,
+   "ref": 266.17
+  },
+  {
+   "ticker": "GOOGL",
+   "name": "Alphabet",
+   "close": 282.49,
+   "ah": 284.3064,
+   "ref": 284.3064
+  }
+ ]
+}
