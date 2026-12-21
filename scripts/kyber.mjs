@@ -18,16 +18,33 @@ export async function stockAddresses() {
   return Object.fromEntries(m.exports.TOKENS.map((t) => [t.s, t.a]));
 }
 
-// What $50 of USDC buys, as a price per share — the same number Stock Check shows.
+const MAX_LOSS = 5; // % lost buying and selling $50 back: further from zero either way, the quote is not a price
+
+async function amountOut(tokenIn, tokenOut, amountIn) {
+  const r = await fetch(`${KYBER}?tokenIn=${tokenIn}&tokenOut=${tokenOut}&amountIn=${amountIn}`, { headers: UA });
+  if (!r.ok) return null;
+  const j = await r.json();
+  const out = j.code === 0 ? j.data?.routeSummary?.amountOut : null;
+  return Number(out) > 0 ? out : null;
+}
+
+// What $50 of USDC buys, as a price per share — the same number Stock Check shows — and what
+// selling it straight back would lose, in %. When a stock's market maker stops quoting,
+// KyberSwap still answers, through a nearly empty pool: on 21.12.2026 that gave CMG at
+// $2,565,418. Selling back through such a pool returns almost nothing, so the round trip
+// catches it, while a real move of any size passes. No honest quote in three tries → null.
 export async function basePrice(address) {
   for (let i = 0; i < 3; i++) {
     await sleep(i ? 2000 : 400); // one at a time: parallel calls trip KyberSwap's limit
     try {
-      const r = await fetch(`${KYBER}?tokenIn=${USDC}&tokenOut=${address}&amountIn=50000000`, { headers: UA });
-      if (!r.ok) continue;
-      const j = await r.json();
-      const out = Number(j?.data?.routeSummary?.amountOut);
-      if (j.code === 0 && out > 0) return 50 / (out / 10 ** DECIMALS);
+      const out = await amountOut(USDC, address, '50000000');
+      if (!out) continue;
+      await sleep(400);
+      const back = await amountOut(address, USDC, out);
+      if (!back) continue;
+      const price = 50 / (Number(out) / 10 ** DECIMALS), loss = (1 - Number(back) / 50e6) * 100;
+      if (Math.abs(loss) < MAX_LOSS) return { price, loss: Math.round(loss * 100) / 100 };
+      console.log(`${address}: $50 buys at ${price.toFixed(2)}, selling back loses ${loss.toFixed(1)}%`);
     } catch (e) { /* try again */ }
   }
   return null;

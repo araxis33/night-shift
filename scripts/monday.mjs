@@ -34,15 +34,15 @@ if (mode === 'night') {
     if (!c || !addr[s.symbol] || s.loss == null || s.loss >= TRAP) continue;
     if (s.mult == null) { console.log(`${s.ticker}: no multiplier`); items[s.ticker] = { base: null, ref: c.ah ?? c.close }; continue; }
     const quote = await basePrice(addr[s.symbol]);
-    const base = quote == null ? null : quote / s.mult; // per real share
-    if (base == null) { console.log(`${s.ticker}: no quote`); continue; }
-    items[s.ticker] = { base, ref: c.ah ?? c.close };
+    // No honest price: keep the stock without one, so its open is still recorded for the game.
+    if (!quote) { console.log(`${s.ticker}: no honest quote`); items[s.ticker] = { base: null, ref: c.ah ?? c.close }; continue; }
+    items[s.ticker] = { base: quote.price / s.mult, ref: c.ah ?? c.close, loss: quote.loss }; // base per real share
   }
   writeFileSync(file, JSON.stringify({ date, nightAt: Math.floor(Date.now() / 1000), items }, null, 1) + '\n');
   const index = existsSync(indexFile) ? JSON.parse(readFileSync(indexFile, 'utf8')) : [];
   if (!index.includes(date)) index.unshift(date);
   writeFileSync(indexFile, JSON.stringify(index) + '\n');
-  console.log(`night: ${Object.keys(items).length} stocks`);
+  console.log(`night: ${Object.values(items).filter((i) => i.base != null).length} of ${Object.keys(items).length} stocks priced`);
 } else if (mode === 'open') {
   const check = JSON.parse(readFileSync(file, 'utf8'));
   for (const [ticker, it] of Object.entries(check.items)) {

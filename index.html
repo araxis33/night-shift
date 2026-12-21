@@ -321,29 +321,31 @@ async function renderTable() {
   }
 }
 
+// A night price counts if its round trip was checked when it was recorded (loss, since 28 Dec 2026);
+// older records have no such check, so there a gap over 30% is taken as a broken quote.
+const nightOk = (i) => i.base > 0 && i.ref > 0 && (i.loss != null || Math.abs(i.base / i.ref - 1) <= 0.3);
 async function renderMonday() {
   let index = [];
   try { index = await getJSON('data/checks/index.json'); } catch (e) { /* none yet */ }
-  const done = [];
-  for (const date of index.slice(0, 6)) {
-    try { const c = await getJSON(`data/checks/${date}.json`); if (c.openAt) done.push(c); } catch (e) { /* skip */ }
+  let c = null, weeks = 0; // the newest finished week, and how many are recorded up to it
+  for (let k = 0; k < index.length && !c; k++) {
+    try { const d = await getJSON(`data/checks/${index[k]}.json`); if (d.openAt) { c = d; weeks = index.length - k; } } catch (e) { /* skip */ }
   }
-  if (!done.length) {
+  if (!c) {
     const n = nextOpen();
     $('mondayNext').textContent = `First one: ${n ? utc(n).replace(/ \d\d:\d\d UTC$/, '') : 'next Monday'}, after the open`;
     return;
   }
-  const c = done[0];
-  const rows = Object.entries(c.items).filter(([, i]) => i.open != null).map(([t, i]) => ({ t, night: (i.base / i.ref - 1) * 100, open: (i.open / i.ref - 1) * 100 }))
+  const rows = Object.entries(c.items).filter(([, i]) => i.open != null && nightOk(i)).map(([t, i]) => ({ t, night: (i.base / i.ref - 1) * 100, open: (i.open / i.ref - 1) * 100 }))
     .sort((a, b) => Math.abs(b.night) - Math.abs(a.night));
   const called = rows.filter((r) => Math.abs(r.night) >= QUIET);
   const right = called.filter((r) => Math.sign(r.night) === Math.sign(r.open)).length;
   const date = new Date(c.date + 'T12:00:00Z').toLocaleDateString('en-GB', { day: 'numeric', month: 'short', timeZone: 'UTC' });
   $('monday').innerHTML = `<h3 class="green">Monday check · ${date}</h3>`
-    + `<p>${called.length ? `The night moved ${called.length} stock${called.length > 1 ? 's' : ''} by 0.5% or more. The open went the same way for <b style="color:var(--fg)">${right} of ${called.length}</b>.` : 'The night kept every stock within 0.5% of its last trade.'}</p>`
+    + `<p>${!rows.length ? 'No Base prices were recorded that night.' : called.length ? `The night moved ${called.length} stock${called.length > 1 ? 's' : ''} by 0.5% or more. The open went the same way for <b style="color:var(--fg)">${right} of ${called.length}</b>.` : 'The night kept every stock within 0.5% of its last trade.'}</p>`
     + `<table class="mini"><tr><th>STOCK</th><th class="n">NIGHT</th><th class="n">OPEN</th><th></th></tr>`
     + rows.slice(0, 6).map((r) => `<tr><td><b>${r.t}</b></td><td class="n">${pct(r.night)}</td><td class="n">${pct(r.open)}</td><td>${Math.abs(r.night) < QUIET ? '' : Math.sign(r.night) === Math.sign(r.open) ? '<span class="green">✓</span>' : '<span style="color:var(--red)">✗</span>'}</td></tr>`).join('')
-    + `</table><p style="color:#55636f">Night = Base price about 20 minutes before the open vs the last real trade (after-hours included). Open = the first trade of the day. Weeks recorded: ${done.length}.</p>`;
+    + `</table><p style="color:#55636f">Night = Base price about 20 minutes before the open vs the last real trade (after-hours included). Open = the first trade of the day. Weeks recorded: ${weeks}.</p>`;
 }
 
 renderStatus();
