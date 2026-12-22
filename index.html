@@ -365,7 +365,7 @@ document.addEventListener('click', (e) => {
 // Tabs live in the address: #now, #stock/AMD — so a stock can be linked to.
 let lastStock = null;
 async function route() {
-  const m = location.hash.match(/^#stock(?:\/([A-Za-z]+))?$/);
+  const m = location.hash.match(/^#stock(?:\/([A-Za-z.]+))?$/);
   const stock = !!m, basket = location.hash === '#basket', game = location.hash === '#game';
   $('viewNow').hidden = stock || basket || game; $('viewStock').hidden = !stock; $('viewBasket').hidden = !basket; $('viewGame').hidden = !game;
   $('tabNow').classList.toggle('on', !stock && !basket && !game); $('tabStock').classList.toggle('on', stock); $('tabBasket').classList.toggle('on', basket); $('tabGame').classList.toggle('on', game);

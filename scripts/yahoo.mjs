@@ -17,7 +17,7 @@ export async function baseStocks() {
 }
 
 export async function chart(ticker, query) {
-  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker)}?${query}`;
+  const url = `https://query1.finance.yahoo.com/v8/finance/chart/${encodeURIComponent(ticker.replace('.', '-'))}?${query}`;
   for (let i = 0; i < 3; i++) {
     const r = await fetch(url, { headers: UA });
     if (r.ok) {
