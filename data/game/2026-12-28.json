@@ -1,0 +1,42 @@
+{
+ "date": "2026-12-28",
+ "lockAt": 1798467900,
+ "at": 1798248085,
+ "stocks": [
+  {
+   "ticker": "MSTR",
+   "name": "Strategy",
+   "close": 65.9,
+   "ah": 64.98,
+   "ref": 64.98
+  },
+  {
+   "ticker": "CRCL",
+   "name": "Circle",
+   "close": 47.91,
+   "ah": 47.48,
+   "ref": 47.48
+  },
+  {
+   "ticker": "MRNA",
+   "name": "Moderna",
+   "close": 250.86,
+   "ah": 248.8465,
+   "ref": 248.8465
+  },
+  {
+   "ticker": "ORCL",
+   "name": "Oracle",
+   "close": 120.04,
+   "ah": 119.12,
+   "ref": 119.12
+  },
+  {
+   "ticker": "NVDA",
+   "name": "NVIDIA",
+   "close": 141.83,
+   "ah": 140.86,
+   "ref": 140.86
+  }
+ ]
+}
