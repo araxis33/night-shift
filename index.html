@@ -372,6 +372,7 @@ async function renderTable() {
     $('stale').hidden = false;
     $('stale').textContent = `Base prices are ${mins < 120 ? mins + ' minutes' : Math.round(mins / 60) + ' hours'} old (last quote ${utcTime(at)}). Gaps below may be out of date until the next refresh.`;
   }
+  return lastClose;
 }
 
 // A night price counts if its round trip was checked when it was recorded (loss, since 28 Dec 2026);
@@ -413,7 +414,7 @@ document.addEventListener('click', (e) => {
 </script>
 <script src="stock.js?v=6"></script>
 <script src="basket.js?v=7"></script>
-<script src="game.js?v=3"></script>
+<script src="game.js?v=4"></script>
 <script>
 // Tabs live in the address: #now, #stock/AMD — so a stock can be linked to.
 let lastStock = null;

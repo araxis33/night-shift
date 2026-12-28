@@ -72,11 +72,17 @@
     return `Night says ${arrow(g > 0 ? 'higher' : 'lower')} · Base ${pct(g)}`;
   }
 
+  const afterHours = tableDone.then(close => {
+    if (!close || !Number.isFinite(close.getTime())) return 'the last after-hours session';
+    const day = close.toLocaleDateString('en-US', { timeZone: NY, weekday: 'long' });
+    return `${day}'s after-hours session`;
+  }).catch(() => 'the last after-hours session');
+
   async function renderMain() {
     const me = load(), p = phase(), box = $('gmMain');
     if (p === 'none') {
       nightSlip('Game', 'Beat the night', [], [['Round', 'No active round']], '', 'Game');
-      box.innerHTML = `<div class="gm-empty"><h3>The first round opens this weekend</h3><p>Right after Friday's after-hours end (about 01:20 UTC on Saturday), five stocks show up here. Pick higher or lower for each before Monday 14:25 UTC.</p></div>`;
+      box.innerHTML = `<div class="gm-empty"><h3>The first round opens this weekend</h3><p>Five stocks from ${await afterHours} show up here around 01:20 UTC on Saturday. Pick higher or lower for each before Monday 14:25 UTC.</p></div>`;
       return;
     }
     const r = st.round, mine = me[r.date] || { picks: {} };
@@ -91,16 +97,17 @@
     const picks = ['Your picks', picked + '/' + r.stocks.length];
     if (p === 'open') {
       const g = await liveNight();
+      const session = await afterHours;
       const signed = mine.addr && mine.signed && r.stocks.every((s) => mine.signed[s.ticker] === mine.picks[s.ticker]);
       nightSlip('Game', 'Beat the night', [picks, ['Locks (UTC)', lockAt.toISOString().slice(11, 16)]],
         ticket, signed ? 'On the leaderboard' : picked ? 'Saved in this browser' : 'Pick higher or lower', r.date);
-      box.innerHTML = `<div class="gm-lock"><span>This week: the 5 stocks that moved most in Friday's after-hours, all cheap to trade on Base</span><span>Picks lock in <b id="gmLeft">${left(r.lockAt - Date.now() / 1000)}</b> · ${utcTime(lockAt)}</span></div>`
+      box.innerHTML = `<div class="gm-lock"><span>This week: the 5 stocks that moved most in ${session}, all cheap to trade on Base</span><span>Picks lock in <b id="gmLeft">${left(r.lockAt - Date.now() / 1000)}</b> · ${utcTime(lockAt)}</span></div>`
         + r.stocks.map((s) => `<div class="gm-row"><div class="gm-tk">${esc(s.ticker)}<span>${esc(s.name)}</span></div><div class="gm-night">${nightSays(g[s.ticker])}</div>`
           + `<div class="gm-pick"><button class="gm-p hi${mine.picks[s.ticker] === 'higher' ? ' on' : ''}" data-gpick="${esc(s.ticker)}" data-dir="higher">▲ Higher</button><button class="gm-p lo${mine.picks[s.ticker] === 'lower' ? ' on' : ''}" data-gpick="${esc(s.ticker)}" data-dir="lower">▼ Lower</button></div></div>`).join('')
         + `<div class="gm-done"><span>${picked} of 5 picked · saved in this browser, change until the lock${signed ? ` · <b class="green">on the board as ${esc(mine.name)}</b>` : ''}</span>`
         + `<button class="gm-cta" id="gmSign"${picked < 5 || st.busy ? ' disabled' : ''}>${signed ? 'On the board ✓' : mine.addr ? 'Update my board picks' : 'Join the leaderboard'}</button></div>`
         + (st.msg ? `<div class="gm-msg">${st.msg}</div>` : '')
-        + `<div class="gm-how">Higher or lower = Monday's open against the last real trade (Friday after-hours). The night's call is the Base price about 20 minutes before the open.</div>`;
+        + `<div class="gm-how">Higher or lower = Monday's open against the last real trade in ${session}. The night's call is the Base price about 20 minutes before the open.</div>`;
       return;
     }
     const check = st.check;
