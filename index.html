@@ -136,9 +136,21 @@ td{padding:10px 6px;border-bottom:1px solid var(--line2);white-space:nowrap}
 @media (max-width:640px){.gm-row{grid-template-columns:1fr auto}.gm-row .gm-night{grid-column:1/-1;grid-row:2}.gm-p{width:84px}.tabs{overflow-x:auto}.tab{white-space:nowrap;padding:10px 11px}}
 </style>
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "d66a3ce27f4e4b47bb1eb31a0e5fa912"}'></script>
+<script src="https://deftools.xyz/theme.js?v=7" data-home="https://deftools.xyz/"></script>
+<link rel="stylesheet" href="https://deftools.xyz/wayfind.css?v=7">
+<link rel="stylesheet" href="night.css">
 </head>
-<body><div class="wrap">
-<div class="top"><a class="logo" href="./"><b>&gt;_</b>Night Shift</a><div class="status" id="status"><i></i>…</div></div>
+<body><header><a href="https://deftools.xyz/">deftools</a></header><div class="wrap">
+<div class="top">
+  <a class="back" href="https://deftools.xyz/">← Back to Deftools</a>
+  <a class="logo" href="./">Night <span>Shift</span></a>
+  <div class="status" id="status"><i></i>…</div>
+  <svg class="moon" aria-hidden="true" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-linecap="round">
+    <circle cx="60" cy="60" r="57" stroke-dasharray="1 4"/><circle cx="60" cy="60" r="51"/>
+    <path d="M96 63A36 36 0 1 1 54 25a29 29 0 0 0 42 38" fill="currentColor"/>
+    <path d="M77 23v24m-12-12h24M93 44v12m-6-6h12" stroke-width="3"/>
+  </svg>
+</div>
 <div class="stale" id="stale" hidden></div>
 <nav class="tabs"><a class="tab on" id="tabNow" href="#now">Now</a><a class="tab" id="tabStock" href="#stock">Stock</a><a class="tab" id="tabBasket" href="#basket">Basket</a><a class="tab" id="tabGame" href="#game">Beat the night<small class="gm-new">NEW</small></a></nav>
 <section id="viewNow">
@@ -373,7 +385,13 @@ async function route() {
   if (game) { window.scrollTo(0, 0); NightGame.render().catch((e) => { $('gmMain').innerHTML = '<p class="err">The game did not load. Try again in a minute.</p>'; console.error(e); }); return; }
   if (!stock) return;
   let t = m[1] ? m[1].toUpperCase() : lastStock;
-  if (!t) { try { await DATA; await tableDone; } catch (e) { /* fall through */ } t = firstTicker || 'NVDA'; }
+  if (!t) {
+    $('viewStock').innerHTML = '<p class="dim" role="status">Loading stock prices…</p>';
+    try { await DATA; await tableDone; } catch (e) { /* fall through */ }
+    // A later tab selection wins if the first price request was slow.
+    if (location.hash !== '#stock') return;
+    t = firstTicker || 'NVDA';
+  }
   if (!m[1]) { history.replaceState(null, '', '#stock/' + t); }
   lastStock = t;
   $('tabStock').href = '#stock/' + t;
