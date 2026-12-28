@@ -80,7 +80,7 @@
       $('bkText').onkeydown = (e) => { if (e.key === 'Enter') build(); };
       $('bkAmt').oninput = () => { const n = Number($('bkAmt').value.replace(/[^0-9.]/g, '')); if (n > 0) { st.amount = n; resetBuy(); draw(); } };
       $('bkPay').onchange = () => { st.pay = $('bkPay').value; resetBuy(); draw(); };
-      DATA.then(([sd, cl, live]) => { st.sd = sd; st.cl = cl; st.live = live; build(); }).catch(() => { $('bkList').innerHTML = '<p class="bad">Prices did not load. Try again in a minute.</p>'; });
+      DATA.then(([sd, cl, live]) => { st.sd = sd; st.cl = cl; st.live = live; build(); }).catch(() => { slipError('Basket', 'Prices unavailable'); $('bkList').innerHTML = '<p class="bad">Prices did not load. Try again in a minute.</p>'; });
     }
   }
 
@@ -98,6 +98,8 @@
     $('bkChips').innerHTML = p.why.map((w) => `<span class="chip">${esc(w)}</span>`).join('') + (p.dropped || []).map((s) => `<span class="chip x">${esc(s.replace(/c$/, ''))}</span>`).join('');
     const { kept, skipped, left, blind } = basket();
     if (!kept.length) {
+      nightSlip('Basket', 'Your basket', [['Budget', money(st.amount)], ['Stocks', 0]],
+        [['Status', 'Empty basket']], 'Try another idea or filter', st.pay);
       $('bkList').innerHTML = `<h3>Your basket</h3><p>${blind.length ? `${blind.map((s) => esc(BY_S[s] ? BY_S[s].co : s)).join(', ')} matched but ${blind.length > 1 ? 'are' : 'is'} left out: how many shares one token holds did not load, so there is no fair price to show.` : p.weights && Object.keys(p.weights).length ? 'Nothing left in the basket with this filter.' : 'No stock matched that. Try a company, a ticker or a theme: ai, chips, cloud, games, space, bitcoin…'}</p>`;
       $('bkPrem').innerHTML = ''; $('bkBuy').innerHTML = ''; $('bkPrem').hidden = $('bkBuy').hidden = true;
       return;
@@ -138,7 +140,13 @@
       <div class="toggle">${[['all', 'Keep all'], ['skip', 'Skip pricey'], ['fair', 'Only fair']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${st.mode === m ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     $('bkPrem').querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { st.mode = b.dataset.mode; resetBuy(); draw(); }; });
 
-    drawBuy(kept);
+    const est = drawBuy(kept);
+    const complete = priced.length === kept.length && prem != null;
+    nightSlip('Basket', 'Your basket', [['Budget', money(st.amount)],
+      [marketOpen() ? 'US market value' : 'At last trades', complete ? money(atRef) : null]],
+      [['Stocks', kept.length], ['Premium', complete ? (prem > 0 ? '+' : '') + prem.toFixed(2) + '%' : null],
+       ['Fees & price impact', '≈ ' + est.toFixed(2) + '%'], ['Site fee', FEE_BPS / 100 + '%']],
+      complete ? 'Estimate before execution' : 'Missing US prices', st.pay);
     drawWeekend(kept);
   }
   function l0(left) {
@@ -170,6 +178,7 @@
     if ($('bkQuote')) $('bkQuote').onclick = () => doQuote(kept);
     if ($('bkDo')) $('bkDo').onclick = doBuy;
     if ($('bkAgain')) $('bkAgain').onclick = () => { resetBuy(); draw(); };
+    return est;
   }
 
   async function drawWeekend(kept) {

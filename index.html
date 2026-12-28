@@ -138,21 +138,26 @@ td{padding:10px 6px;border-bottom:1px solid var(--line2);white-space:nowrap}
 <script defer src='https://static.cloudflareinsights.com/beacon.min.js' data-cf-beacon='{"token": "d66a3ce27f4e4b47bb1eb31a0e5fa912"}'></script>
 <script src="https://deftools.xyz/theme.js?v=7" data-home="https://deftools.xyz/"></script>
 <link rel="stylesheet" href="https://deftools.xyz/wayfind.css?v=7">
-<link rel="stylesheet" href="night.css">
+<link rel="stylesheet" href="https://deftools.xyz/receipt.css?v=7">
+<link rel="stylesheet" href="night.css?v=2">
 </head>
 <body><header><a href="https://deftools.xyz/">deftools</a></header><div class="wrap">
-<div class="top">
+<div class="worktop">
+ <div class="working">
   <a class="back" href="https://deftools.xyz/">← Back to Deftools</a>
   <a class="logo" href="./">Night <span>Shift</span></a>
+  <p id="intro"></p>
   <div class="status" id="status"><i></i>…</div>
   <svg class="moon" aria-hidden="true" viewBox="0 0 120 120" fill="none" stroke="currentColor" stroke-linecap="round">
     <circle cx="60" cy="60" r="57" stroke-dasharray="1 4"/><circle cx="60" cy="60" r="51"/>
     <path d="M96 63A36 36 0 1 1 54 25a29 29 0 0 0 42 38" fill="currentColor"/>
     <path d="M77 23v24m-12-12h24M93 44v12m-6-6h12" stroke-width="3"/>
   </svg>
+  <nav class="tabs" aria-label="Night Shift"><a class="tab on" id="tabNow" href="#now">Now</a><a class="tab" id="tabStock" href="#stock">Stock</a><a class="tab" id="tabBasket" href="#basket">Basket</a><a class="tab" id="tabGame" href="#game">Beat the night<small class="gm-new">NEW</small></a></nav>
+ </div>
+ <aside class="workpaper"><div class="ticket" id="toolSlip" role="status" aria-atomic="true"></div></aside>
 </div>
 <div class="stale" id="stale" hidden></div>
-<nav class="tabs"><a class="tab on" id="tabNow" href="#now">Now</a><a class="tab" id="tabStock" href="#stock">Stock</a><a class="tab" id="tabBasket" href="#basket">Basket</a><a class="tab" id="tabGame" href="#game">Beat the night<small class="gm-new">NEW</small></a></nav>
 <section id="viewNow">
 <h1>Is it a good price right now?</h1>
 <div class="sub">US stocks on Base while Wall Street sleeps. Compared with the last real trade, after-hours included, and what you keep if you buy $1,000 and sell it back.</div>
@@ -201,6 +206,7 @@ td{padding:10px 6px;border-bottom:1px solid var(--line2);white-space:nowrap}
     <p class="tr-note">Not available to US residents.</p>
   </div>
 </div>
+<script src="https://deftools.xyz/receipt.js?v=7"></script>
 <script src="https://deftools.xyz/thesis-core.js"></script>
 <script src="https://deftools.xyz/us-gate.js"></script>
 <script src="trade.js?v=5"></script>
@@ -217,6 +223,34 @@ const ADDR = Object.fromEntries(((window.ThesisCore && ThesisCore.TOKENS) || [])
 const $ = (id) => document.getElementById(id);
 const money = (v) => '$' + v.toLocaleString('en-US', { minimumFractionDigits: 2, maximumFractionDigits: 2 });
 const pct = (v) => (v > 0 ? '+' : '') + v.toFixed(1) + '%';
+
+// Keep each tab's last summary separate. Price requests may finish after a tab change.
+const slipTabs = {
+  Now: ['Market overview', 'See all stocks', 'See which US stocks trade at a discount or a premium on Base.'],
+  Stock: ['Stock check', 'See stock details', 'Compare the price of one share on Base with its US market price.'],
+  Basket: ['Your basket', 'Edit basket', 'Build a basket of stocks and check the premium and fees before you buy.'],
+  Game: ['Beat the night', 'View round', 'Pick higher or lower for five stocks. See how your calls compare with Base at the US open.']
+};
+const slips = {};
+function nightSlip(tab, title, figures, rows, note, tag = 'Base') {
+  const [name, action] = slipTabs[tab];
+  if (title) slips[tab] = [title, tag, figures, rows, action + ' ↓', '#view' + tab, note];
+  if (!$('view' + tab).hidden && window.dtSlip) {
+    window.dtSlip(...(slips[tab] || [name, tag, [], [], 'Loading…']));
+  }
+}
+function slipError(tab, message) {
+  nightSlip(tab, slipTabs[tab][0], [], [['Status', message]]);
+}
+$('toolSlip').addEventListener('click', (e) => {
+  const link = e.target.closest('a');
+  if (!link) return;
+  e.preventDefault();
+  const view = $(link.hash.slice(1));
+  view.tabIndex = -1;
+  view.focus({ preventScroll: true });
+  view.scrollIntoView();
+});
 
 // New York wall-clock parts for a moment in time.
 function nyParts(d) {
@@ -324,6 +358,13 @@ async function renderTable() {
     $('trapText').textContent = `Buy $1,000 and sell it back, and you lose ${lo}–${hi}%. Their prices here mean nothing, so they are left out: ${traps.map((t) => t.ticker).join(', ')}.`;
   }
   const at = new Date(Math.max(...Object.values(sd.items).map((v) => v.dexTs || 0)));
+  const compared = live.filter(r => r.gap != null);
+  const count = label => compared.filter(r => verdict(r.gap)[0] === label).length;
+  const biggest = compared[0];
+  nightSlip('Now', 'Market overview', [['Cheap', count('cheap')], ['Pricey', count('pricey')]],
+    [['Fair', count('fair')], ['Stocks compared', compared.length],
+     ['Largest gap', biggest ? biggest.ticker + ' ' + pct(biggest.gap) : null]],
+    at.getTime() > 0 ? 'Base · ' + utc(at) : 'No quotes available');
   $('foot').insertAdjacentHTML('afterbegin', `Base prices as of ${utc(at)} · `);
   // A price that has not refreshed for over an hour is said out loud, not left in the footer.
   const mins = Math.round((Date.now() - at.getTime()) / 60000);
@@ -363,16 +404,16 @@ async function renderMonday() {
 renderStatus();
 setInterval(renderStatus, 60000);
 const tableDone = renderTable();
-tableDone.catch((e) => { $('rows').innerHTML = `<tr><td colspan="8" class="err">Prices did not load. Try again in a minute.</td></tr>`; console.error(e); });
+tableDone.catch((e) => { slipError('Now', 'Prices unavailable'); $('rows').innerHTML = `<tr><td colspan="8" class="err">Prices did not load. Try again in a minute.</td></tr>`; console.error(e); });
 renderMonday();
 document.addEventListener('click', (e) => {
   const b = e.target.closest('[data-trade]');
   if (b && ADDR[b.dataset.sym]) NightTrade.open(ADDR[b.dataset.sym], b.dataset.sym, b.dataset.trade);
 });
 </script>
-<script src="stock.js?v=5"></script>
-<script src="basket.js?v=6"></script>
-<script src="game.js?v=2"></script>
+<script src="stock.js?v=6"></script>
+<script src="basket.js?v=7"></script>
+<script src="game.js?v=3"></script>
 <script>
 // Tabs live in the address: #now, #stock/AMD — so a stock can be linked to.
 let lastStock = null;
@@ -381,8 +422,12 @@ async function route() {
   const stock = !!m, basket = location.hash === '#basket', game = location.hash === '#game';
   $('viewNow').hidden = stock || basket || game; $('viewStock').hidden = !stock; $('viewBasket').hidden = !basket; $('viewGame').hidden = !game;
   $('tabNow').classList.toggle('on', !stock && !basket && !game); $('tabStock').classList.toggle('on', stock); $('tabBasket').classList.toggle('on', basket); $('tabGame').classList.toggle('on', game);
+  const tab = stock ? 'Stock' : basket ? 'Basket' : game ? 'Game' : 'Now';
+  $('intro').textContent = slipTabs[tab][2];
+  if (stock) delete slips.Stock;
+  nightSlip(tab);
   if (basket) { window.scrollTo(0, 0); NightBasket.render(); return; }
-  if (game) { window.scrollTo(0, 0); NightGame.render().catch((e) => { $('gmMain').innerHTML = '<p class="err">The game did not load. Try again in a minute.</p>'; console.error(e); }); return; }
+  if (game) { window.scrollTo(0, 0); NightGame.render().catch((e) => { slipError('Game', 'Round unavailable'); $('gmMain').innerHTML = '<p class="err">The game did not load. Try again in a minute.</p>'; console.error(e); }); return; }
   if (!stock) return;
   let t = m[1] ? m[1].toUpperCase() : lastStock;
   if (!t) {
@@ -396,7 +441,7 @@ async function route() {
   lastStock = t;
   $('tabStock').href = '#stock/' + t;
   window.scrollTo(0, 0);
-  NightStock.render(t).catch((e) => { $('viewStock').innerHTML = '<p class="err">This stock did not load. Try again in a minute.</p>'; console.error(e); });
+  NightStock.render(t).catch((e) => { slipError('Stock', 'Price unavailable'); $('viewStock').innerHTML = '<p class="err">This stock did not load. Try again in a minute.</p>'; console.error(e); });
 }
 window.addEventListener('hashchange', route);
 route();

@@ -77,7 +77,7 @@
     const [sd, cl, shares] = await DATA;
     const sym = ticker + 'c';
     const st = sd.items[sym], c = cl.items[ticker], addr = ADDR[sym];
-    if (!st || !addr) { view.innerHTML = `<p class="err">No stock called ${esc(ticker)} here. <a href="#now">Back to the list</a></p>`; return; }
+    if (!st || !addr) { slipError('Stock', 'Unknown ticker'); view.innerHTML = `<p class="err">No stock called ${esc(ticker)} here. <a href="#now">Back to the list</a></p>`; return; }
 
     const open = marketOpen();
     const trap = st.rt && st.rt.loss >= TRAP;
@@ -85,6 +85,11 @@
     const per = perShare(st); // per real share (SNDK 8:1 split: 1 token = 8 shares)
     const gap = per != null && ref ? (per / ref - 1) * 100 : null;
     const [label, col] = trap ? ['no real market', 'var(--red)'] : gap == null ? ['–', '#7d8a97'] : verdict(gap);
+    nightSlip('Stock', ticker, [['On Base', trap || per == null ? null : money(per)],
+      [open ? 'Live US share' : 'Last US trade', ref == null ? null : money(ref)]],
+      [['Price gap', trap || gap == null ? null : pct(gap)], ['Verdict', label],
+       ['$1,000 round trip loss', st.rt?.loss == null ? null : st.rt.loss.toFixed(2) + '%']],
+      st.dexTs ? 'Per share · ' + utc(new Date(st.dexTs)) : 'Per share');
     const n = nextOpen();
 
     const options = TOKENS.filter((t) => sd.items[t.s] && sd.items[t.s].dex != null)

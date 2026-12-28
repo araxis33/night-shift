@@ -75,15 +75,25 @@
   async function renderMain() {
     const me = load(), p = phase(), box = $('gmMain');
     if (p === 'none') {
+      nightSlip('Game', 'Beat the night', [], [['Round', 'No active round']], '', 'Game');
       box.innerHTML = `<div class="gm-empty"><h3>The first round opens this weekend</h3><p>Right after Friday's after-hours end (about 01:20 UTC on Saturday), five stocks show up here. Pick higher or lower for each before Monday 14:25 UTC.</p></div>`;
       return;
     }
     const r = st.round, mine = me[r.date] || { picks: {} };
     const lockAt = new Date(r.lockAt * 1000);
+    const picked = r.stocks.filter((s) => mine.picks[s.ticker]).length;
+    const ticket = r.stocks.map(({ ticker }) => {
+      const pick = mine.picks[ticker];
+      const actual = p === 'result' ? outcome(st.check.items[ticker]) : null;
+      const mark = pick && actual ? (pick === actual ? ' ✓' : ' ✗') : '';
+      return [ticker, pick ? (pick === 'higher' ? '▲ Higher' : '▼ Lower') + mark : '—'];
+    });
+    const picks = ['Your picks', picked + '/' + r.stocks.length];
     if (p === 'open') {
       const g = await liveNight();
-      const picked = r.stocks.filter((s) => mine.picks[s.ticker]).length;
       const signed = mine.addr && mine.signed && r.stocks.every((s) => mine.signed[s.ticker] === mine.picks[s.ticker]);
+      nightSlip('Game', 'Beat the night', [picks, ['Locks (UTC)', lockAt.toISOString().slice(11, 16)]],
+        ticket, signed ? 'On the leaderboard' : picked ? 'Saved in this browser' : 'Pick higher or lower', r.date);
       box.innerHTML = `<div class="gm-lock"><span>This week: the 5 stocks that moved most in Friday's after-hours, all cheap to trade on Base</span><span>Picks lock in <b id="gmLeft">${left(r.lockAt - Date.now() / 1000)}</b> · ${utcTime(lockAt)}</span></div>`
         + r.stocks.map((s) => `<div class="gm-row"><div class="gm-tk">${esc(s.ticker)}<span>${esc(s.name)}</span></div><div class="gm-night">${nightSays(g[s.ticker])}</div>`
           + `<div class="gm-pick"><button class="gm-p hi${mine.picks[s.ticker] === 'higher' ? ' on' : ''}" data-gpick="${esc(s.ticker)}" data-dir="higher">▲ Higher</button><button class="gm-p lo${mine.picks[s.ticker] === 'lower' ? ' on' : ''}" data-gpick="${esc(s.ticker)}" data-dir="lower">▼ Lower</button></div></div>`).join('')
@@ -96,12 +106,15 @@
     const check = st.check;
     const np = check ? nightPicks(r, check) : {};
     if (p === 'locked') {
+      nightSlip('Game', 'Beat the night', [picks, ['Round', 'Locked']], ticket, 'Waiting for the US open', r.date);
       box.innerHTML = `<div class="gm-lock"><span>Picks are locked</span><span>Scores land after the 14:30 UTC open, around 15:00 UTC</span></div>`
         + r.stocks.map((s) => `<div class="gm-row"><div class="gm-tk">${esc(s.ticker)}<span>${esc(s.name)}</span></div><div class="gm-night">You: ${arrow(mine.picks[s.ticker])}</div><div class="gm-night">${check ? 'Night: ' + arrow(np[s.ticker]) : ''}</div></div>`).join('');
       return;
     }
     const you = tally(r, check, mine.picks), night = tally(r, check, np);
     const played = Object.keys(mine.picks).length > 0;
+    nightSlip('Game', 'Beat the night', [['Your score', played ? you.right + '/' + you.n : null],
+      ['Night score', night.right + '/' + night.n]], ticket, played ? 'Final results' : 'You did not play this round', r.date);
     const line = !played ? `The night got <b>${night.right}/${night.n}</b>. You did not play this round.`
       : you.right > night.right ? `You got <b>${you.right}/${you.n}</b>, the night <b>${night.right}/${night.n}</b>. You beat the night.`
       : you.right === night.right ? `You got <b>${you.right}/${you.n}</b>, the night too. A draw.`
