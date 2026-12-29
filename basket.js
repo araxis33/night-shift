@@ -46,7 +46,8 @@
   }
   // The toggle: keep everything, skip what costs 2% or more over its last trade, or keep only the fair ones.
   function inMode(r) {
-    if (st.mode === 'all' || r.gap == null) return true;
+    if (st.mode === 'all') return true;
+    if (r.gap == null) return false; // unknown is not a fair price
     const g = Math.round(r.gap * 10) / 10;
     return st.mode === 'skip' ? g < PRICEY : Math.abs(g) < PRICEY;
   }
@@ -116,9 +117,9 @@
     $('bkList').innerHTML = `<h3>Your basket · ${kept.length} stock${kept.length > 1 ? 's' : ''}</h3>
       <table><tr><th>STOCK</th><th>WEIGHT</th><th class="n">BASE NOW</th><th class="n">GAP<span class="wide"> TONIGHT</span></th><th class="vp"></th><th class="n wide">YOU GET</th></tr>
       ${shown.map(row).join('')}
-      ${rest.length ? `<tr><td class="dim" colspan="6" style="white-space:normal">+ ${rest.map((r) => r.s.replace(/c$/, '')).join(', ')} at ${(rest[0].share * 100).toFixed(1)}%${rest.every((r) => r.share === rest[0].share) ? ' each' : ' or less'}, ${rest.every((r) => Math.abs(r.gap || 0) < 1) ? 'all within ±1%' : 'gaps ' + rest.map((r) => pct(r.gap || 0)).join(', ')}</td></tr>` : ''}
+      ${rest.length ? `<tr><td class="dim" colspan="6" style="white-space:normal">+ ${rest.map((r) => r.s.replace(/c$/, '')).join(', ')} at ${(rest[0].share * 100).toFixed(1)}%${rest.every((r) => r.share === rest[0].share) ? ' each' : ' or less'}, ${rest.every((r) => r.gap != null && Math.abs(r.gap) < 1) ? 'all within ±1%' : 'gaps ' + rest.map((r) => r.gap == null ? '–' : pct(r.gap)).join(', ')}</td></tr>` : ''}
       </table>
-      ${skipped.length ? `<p>Skipped by the filter: ${skipped.map((r) => r.s.replace(/c$/, '') + ' ' + pct(r.gap)).join(', ')}.</p>` : ''}
+      ${skipped.length ? `<p>Skipped by the filter: ${skipped.map((r) => r.s.replace(/c$/, '') + ' ' + (r.gap == null ? '(US reference unavailable)' : pct(r.gap))).join(', ')}.</p>` : ''}
       ${left.length ? `<p>${left.map((l) => esc(BY_S[l.s] ? BY_S[l.s].co : l.s)).join(', ')} matched but ${left.length > 1 ? 'are' : 'is'} left out: buy $1,000 and sell it back on Base and you lose ${l0(left)}.</p>` : ''}
       ${blind.length ? `<p>${blind.map((s) => esc(BY_S[s] ? BY_S[s].co : s)).join(', ')} matched but ${blind.length > 1 ? 'are' : 'is'} left out: how many shares one token holds did not load, so there is no fair price to show.</p>` : ''}`;
 
@@ -126,16 +127,17 @@
     // qty counts tokens and ref is per share, so each token is worth mult shares.
     const priced = kept.filter((r) => r.ref && r.mult);
     const atRef = priced.reduce((a, r) => a + r.qty * r.mult * r.ref, 0), spent = priced.reduce((a, r) => a + r.usd, 0);
-    const prem = atRef ? (spent / atRef - 1) * 100 : null;
+    const prem = atRef && priced.length === kept.length ? (spent / atRef - 1) * 100 : null;
     const over = kept.filter((r) => r.gap != null && Math.round(r.gap * 10) / 10 >= PRICEY), under = kept.filter((r) => r.gap != null && Math.round(r.gap * 10) / 10 <= -PRICEY);
     const names = (a) => a.map((r) => `${r.s.replace(/c$/, '')} (${pct(r.gap)})`).join(', ');
     let why = '';
-    if (over.length && under.length) why = `Paying over on ${names(over)} is ${Math.abs(prem) < QUIET ? 'cancelled out' : 'partly offset'} by buying ${names(under)} under ${marketOpen() ? 'the live share' : 'their last trade'}.`;
+    if (prem == null) why = 'Some US reference prices are unavailable.';
+    else if (over.length && under.length) why = `Paying over on ${names(over)} is ${Math.abs(prem) < QUIET ? 'cancelled out' : 'partly offset'} by buying ${names(under)} under ${marketOpen() ? 'the live share' : 'their last trade'}.`;
     else if (over.length) why = `Most of it is ${names(over)}.`;
     else if (under.length) why = `${names(under)} ${under.length > 1 ? 'cost' : 'costs'} less than ${marketOpen() ? 'the live share' : 'at the last trade'}.`;
     else why = `Every stock in it sits within 2% of ${marketOpen() ? 'the live share' : 'its last trade'}.`;
     $('bkPrem').innerHTML = `<h3>${marketOpen() ? 'Premium right now' : "Tonight's premium"}</h3><div class="big" style="color:${prem >= PRICEY ? 'var(--amber)' : prem <= -PRICEY ? 'var(--green)' : 'var(--fg)'}">${prem == null ? '–' : (prem > 0 ? '+' : prem < 0 ? '−' : '') + Math.abs(prem).toFixed(2) + '%'}</div>
-      <p>Your ${money(spent).replace(/\.00$/, '')} buys stock worth <b style="color:var(--fg)">${money(atRef)}</b> at ${marketOpen() ? 'live share prices' : 'the last real trades'}. ${why}</p>
+      ${prem == null ? '<p>US comparison unavailable. Base quotes are still shown; no overall premium is calculated.</p>' : `<p>Your ${money(spent).replace(/\.00$/, '')} buys stock worth <b style="color:var(--fg)">${money(atRef)}</b> at ${marketOpen() ? 'live share prices' : 'the last real trades'}. ${why}</p>`}
       ${marketOpen() ? '<p>Wall Street is open, so these gaps are against the live share.</p>' : ''}
       <div class="toggle">${[['all', 'Keep all'], ['skip', 'Skip pricey'], ['fair', 'Only fair']].map(([m, l]) => `<button type="button" data-mode="${m}" class="${st.mode === m ? 'on' : ''}">${l}</button>`).join('')}</div>`;
     $('bkPrem').querySelectorAll('[data-mode]').forEach((b) => { b.onclick = () => { st.mode = b.dataset.mode; resetBuy(); draw(); }; });

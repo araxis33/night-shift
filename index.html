@@ -213,6 +213,7 @@ td{padding:10px 6px;border-bottom:1px solid var(--line2);white-space:nowrap}
 <script>
 const STOCK_DATA = 'https://deftools-check.araxis67.workers.dev/stock-data';
 const SHARES = 'https://deftools-check.araxis67.workers.dev/shares?t=';
+const CALENDAR_URL = 'https://raw.githubusercontent.com/araxis33/base-tools/boards-data/stocks-open.json';
 const TRAP = 5;      // % lost on a $1,000 round trip: above this the Base price means nothing
 const QUIET = 0.5;   // gaps smaller than this fold away
 const STALE_MIN = 60; // minutes: older Base prices get a warning at the top
@@ -258,29 +259,44 @@ function nyParts(d) {
     .formatToParts(d).map((x) => [x.type, x.value]));
   return { wd: p.weekday, h: +p.hour % 24, m: +p.minute, y: +p.year, mo: +p.month, d: +p.day };
 }
-const isWeekday = (wd) => !['Sat', 'Sun'].includes(wd);
-function marketOpen(d = new Date()) {
-  const p = nyParts(d), mins = p.h * 60 + p.m;
-  return isWeekday(p.wd) && mins >= 570 && mins < 960;
-}
-// Next 9:30 New York open, as a Date (holidays not counted).
-function nextOpen(from = new Date()) {
-  for (let i = 0; i < 8 * 24 * 4; i++) {
-    const t = new Date(Math.ceil(from.getTime() / 900000) * 900000 + i * 900000);
-    const p = nyParts(t);
-    if (isWeekday(p.wd) && p.h === 9 && p.m === 30 && t > from) return t;
+// Reuse the exchange session intervals published by Stock Check. Do not use
+// market.open (it describes when the file was built, not when this page is read).
+let sessions = [];
+function setCalendar(feed) {
+  const rows = feed?.market?.sessions;
+  if (feed?.schema !== 1 || !Array.isArray(rows) || !rows.length ||
+      !rows.every((s, i) => Number.isSafeInteger(s?.open) && Number.isSafeInteger(s?.close) &&
+        s.open < s.close && (!i || rows[i - 1].close < s.open))) {
+    sessions = [];
+    return false;
   }
-  return null;
+  sessions = rows;
+  return true;
+}
+function marketState(d = new Date()) {
+  const now = d.getTime() / 1000;
+  // No weekday guess when the calendar fails or no longer covers this date.
+  if (!Number.isFinite(now) || !sessions.length || now < sessions[0].open ||
+      now >= sessions[sessions.length - 1].close) return 'unknown';
+  return sessions.some(s => now >= s.open && now < s.close) ? 'open' : 'closed';
+}
+function marketOpen(d = new Date()) { return marketState(d) === 'open'; }
+function nextOpen(from = new Date()) {
+  if (marketState(from) === 'unknown') return null;
+  const next = sessions.find(s => s.open > from.getTime() / 1000);
+  return next ? new Date(next.open * 1000) : null;
 }
 const utc = (d) => d.toLocaleString('en-GB', { timeZone: 'UTC', weekday: 'short', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', '') + ' UTC';
 const utcTime = (d) => d.toLocaleString('en-GB', { timeZone: 'UTC', weekday: 'short', hour: '2-digit', minute: '2-digit' }).replace(',', '') + ' UTC';
 
 function renderStatus() {
-  const open = marketOpen();
+  const state = marketState(), n = nextOpen();
   const s = $('status');
-  s.classList.toggle('open', open);
-  s.innerHTML = open ? '<i></i>NYSE open · Base tracks it' : `<i></i>NYSE closed · opens ${utcTime(nextOpen())} · Base is open`;
-  $('openNote').hidden = !open;
+  s.classList.toggle('open', state === 'open');
+  s.innerHTML = state === 'open' ? '<i></i>NYSE open · Base tracks it'
+    : state === 'closed' ? `<i></i>NYSE closed${n ? ' · opens ' + utcTime(n) : ''} · Base is open`
+    : '<i></i>NYSE calendar unavailable · Base is open';
+  $('openNote').hidden = state !== 'open';
 }
 
 function verdict(g) {
@@ -308,16 +324,30 @@ async function liveShares(sd) {
 // Base price per real share. After a split one token holds several shares (SNDK 8:1 on 20 Nov: multiplier 8).
 // No usable multiplier → no price: dividing by a guessed 1 would show SNDK +701%.
 const perShare = (v) => { const m = Number(v?.chain?.multiplier); return v?.dex != null && Number.isFinite(m) && m > 0 ? v.dex / m : null; };
-const refPrice = (ticker, c, live) => (marketOpen() ? live[ticker]?.price ?? null : c ? c.ah ?? c.close : null);
+const refPrice = (ticker, c, live) => {
+  const state = marketState();
+  return state === 'open' ? live[ticker]?.price ?? null : state === 'closed' && c ? c.ah ?? c.close : null;
+};
 
-const DATA = Promise.all([getJSON(STOCK_DATA), getJSON('data/closes.json')])
+// One public feed read per page load; an unavailable calendar must not stop Base prices.
+const CALENDAR = (async () => {
+  const controller = new AbortController();
+  const timer = setTimeout(() => controller.abort(), 8000);
+  try {
+    const r = await fetch(CALENDAR_URL, { cache: 'no-cache', signal: controller.signal });
+    if (!r.ok) throw new Error('Calendar HTTP ' + r.status);
+    setCalendar(await r.json());
+  } catch (e) { sessions = []; }
+  finally { clearTimeout(timer); renderStatus(); }
+})();
+const DATA = Promise.all([getJSON(STOCK_DATA), getJSON('data/closes.json'), CALENDAR])
   .then(async ([sd, cl]) => [sd, cl, await liveShares(sd)]);
 DATA.catch(() => {});
 let rowsLoud = '', rowsQuiet = '', quietCount = 0, firstTicker = null;
 async function renderTable() {
   const [sd, cl, shares] = await DATA;
-  const open = marketOpen();
-  if (open) $('refHead').textContent = 'REAL SHARE';
+  const state = marketState(), open = state === 'open';
+  $('refHead').textContent = open ? 'REAL SHARE' : state === 'closed' ? 'AFTER-HOURS' : 'US REFERENCE';
   const live = [], traps = [];
   for (const [symbol, v] of Object.entries(sd.items)) {
     const ticker = symbol.replace(/c$/, '');
@@ -337,11 +367,11 @@ async function renderTable() {
     return `<tr><td><a class="tk" href="#stock/${r.ticker}"><b>${r.ticker}</b><span class="t">${r.symbol}</span></a></td><td class="n">${money(r.base)}</td><td class="n dim wide">${money(r.close)}</td><td class="n dim wide">${r.ref != null ? money(r.ref) : '–'}</td>`
       + `<td class="n" style="color:${col};font-weight:700">${r.gap == null ? '–' : pct(r.gap)}</td><td><span class="pill" style="border-color:${col};color:${col}">${label}</span></td><td class="n wide">${money(r.keep)}</td><td class="n">${ADDR[r.symbol] ? `<button class="b buy" data-trade="buy" data-sym="${r.symbol}">Buy</button><button class="b sell" data-trade="sell" data-sym="${r.symbol}">Sell</button>` : ''}</td></tr>`;
   };
-  const loud = live.filter((r) => Math.abs(r.gap ?? 0) >= QUIET), quiet = live.filter((r) => Math.abs(r.gap ?? 0) < QUIET);
+  const loud = live.filter((r) => r.gap == null || Math.abs(r.gap) >= QUIET), quiet = live.filter((r) => r.gap != null && Math.abs(r.gap) < QUIET);
   rowsLoud = loud.map(row).join(''); rowsQuiet = quiet.map(row).join(''); quietCount = quiet.length;
   // By day nearly every gap is small: list them all rather than leave a near-empty table.
   if (open) { rowsLoud += rowsQuiet; rowsQuiet = ''; quietCount = 0; }
-  $('rows').innerHTML = rowsLoud || `<tr><td colspan="8" class="dim">Every stock is within ±0.5% of ${open ? 'the live share' : 'its last real trade'}.</td></tr>`;
+  $('rows').innerHTML = rowsLoud || `<tr><td colspan="8" class="dim">${quietCount ? `Every stock is within ±0.5% of ${open ? 'the live share' : 'its last real trade'}.` : 'No comparable prices available.'}</td></tr>`;
   const more = $('more');
   more.hidden = !quietCount;
   more.textContent = `+ ${quietCount} more within ±0.5% of ${open ? 'the live share' : 'after-hours'} · show`;
@@ -386,8 +416,9 @@ async function renderMonday() {
     try { const d = await getJSON(`data/checks/${index[k]}.json`); if (d.openAt) { c = d; weeks = index.length - k; } } catch (e) { /* skip */ }
   }
   if (!c) {
+    await CALENDAR;
     const n = nextOpen();
-    $('mondayNext').textContent = `First one: ${n ? utc(n).replace(/ \d\d:\d\d UTC$/, '') : 'next Monday'}, after the open`;
+    $('mondayNext').textContent = `First one: ${n ? utc(n).replace(/ \d\d:\d\d UTC$/, '') : 'when the next session is known'}, after the open`;
     return;
   }
   const rows = Object.entries(c.items).filter(([, i]) => i.open != null && nightOk(i)).map(([t, i]) => ({ t, night: (i.base / i.ref - 1) * 100, open: (i.open / i.ref - 1) * 100 }))
@@ -412,8 +443,8 @@ document.addEventListener('click', (e) => {
   if (b && ADDR[b.dataset.sym]) NightTrade.open(ADDR[b.dataset.sym], b.dataset.sym, b.dataset.trade);
 });
 </script>
-<script src="stock.js?v=6"></script>
-<script src="basket.js?v=7"></script>
+<script src="stock.js?v=7"></script>
+<script src="basket.js?v=8"></script>
 <script src="game.js?v=4"></script>
 <script>
 // Tabs live in the address: #now, #stock/AMD — so a stock can be linked to.

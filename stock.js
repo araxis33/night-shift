@@ -79,14 +79,14 @@
     const st = sd.items[sym], c = cl.items[ticker], addr = ADDR[sym];
     if (!st || !addr) { slipError('Stock', 'Unknown ticker'); view.innerHTML = `<p class="err">No stock called ${esc(ticker)} here. <a href="#now">Back to the list</a></p>`; return; }
 
-    const open = marketOpen();
+    const state = marketState(), open = state === 'open';
     const trap = st.rt && st.rt.loss >= TRAP;
     const ref = refPrice(ticker, c, shares);
     const per = perShare(st); // per real share (SNDK 8:1 split: 1 token = 8 shares)
     const gap = per != null && ref ? (per / ref - 1) * 100 : null;
     const [label, col] = trap ? ['no real market', 'var(--red)'] : gap == null ? ['–', '#7d8a97'] : verdict(gap);
     nightSlip('Stock', ticker, [['On Base', trap || per == null ? null : money(per)],
-      [open ? 'Live US share' : 'Last US trade', ref == null ? null : money(ref)]],
+      [open ? 'Live US share' : state === 'closed' ? 'Last US trade' : 'US reference unavailable', ref == null ? null : money(ref)]],
       [['Price gap', trap || gap == null ? null : pct(gap)], ['Verdict', label],
        ['$1,000 round trip loss', st.rt?.loss == null ? null : st.rt.loss.toFixed(2) + '%']],
       st.dexTs ? 'Per share · ' + utc(new Date(st.dexTs)) : 'Per share');
@@ -102,12 +102,12 @@
     } else {
       tonight = `<div class="tonight">
         <div class="cell"><span>${c ? nyParts(new Date(c.closeAt * 1000)).wd.toUpperCase() + ' CLOSE' : 'LAST CLOSE'}</span><b>${c ? money(c.close) : '–'}</b></div>
-        <div class="cell"><span>${open ? 'REAL SHARE' : 'AFTER-HOURS'}</span><b>${open ? (ref != null ? money(ref) : '–') : c && c.ah != null ? money(c.ah) : '–'}</b></div>
+        <div class="cell"><span>${open ? 'REAL SHARE' : state === 'closed' ? 'AFTER-HOURS' : 'US REFERENCE'}</span><b>${open ? (ref != null ? money(ref) : '–') : state === 'closed' && c && c.ah != null ? money(c.ah) : '–'}</b></div>
         <div class="cell"><span>BASE NOW</span><b>${per == null ? '–' : money(per)}</b></div>
-        <div class="cell"><span>${open ? 'GAP TO REAL SHARE' : 'GAP TO LAST TRADE'}</span><b style="color:${col}">${gap == null ? '–' : pct(gap)}</b></div></div>
+        <div class="cell"><span>${open ? 'GAP TO REAL SHARE' : state === 'closed' ? 'GAP TO LAST TRADE' : 'GAP UNAVAILABLE'}</span><b style="color:${col}">${gap == null ? '–' : pct(gap)}</b></div></div>
         <p>${per == null ? 'How many shares one token holds did not load, so there is no per-share price or gap to show.' : open ? (gap == null ? 'Wall Street is open. The live share did not load, so there is no gap to show.' : `Wall Street is open: on Base, ${ticker} sits ${Math.abs(gap) < 0.05 ? 'right at' : Math.abs(gap).toFixed(1) + '% ' + (gap > 0 ? 'above' : 'below')} the live share.`)
-          : gap == null ? '' : Math.abs(gap) < QUIET ? `On Base, ${ticker} sits right at its last real trade.`
-          : `On Base, ${ticker} costs ${Math.abs(gap).toFixed(1)}% ${gap > 0 ? 'more' : 'less'} than its last real trade. Wall Street opens ${n ? utcTime(n) : 'next weekday'} — then we see who was right.`}</p>`;
+          : state === 'unknown' ? 'The US market calendar did not load for this date, so there is no comparison to show.' : gap == null ? '' : Math.abs(gap) < QUIET ? `On Base, ${ticker} sits right at its last real trade.`
+          : `On Base, ${ticker} costs ${Math.abs(gap).toFixed(1)}% ${gap > 0 ? 'more' : 'less'} than its last real trade. Wall Street opens ${n ? utcTime(n) : 'at the next confirmed session'} — then we see who was right.`}</p>`;
     }
 
     view.innerHTML = `<div class="head"><h1>${ticker}</h1><div class="co">${coOf(sym) ? esc(coOf(sym)) + ' · ' : ''}${sym} on Base</div>
@@ -115,7 +115,7 @@
       <span class="acts"><button class="b buy" data-trade="buy" data-sym="${sym}">Buy</button><button class="b sell" data-trade="sell" data-sym="${sym}">Sell</button></span>
       <select class="pick" id="pick" aria-label="Switch stock">${options}</select></div>
       <div class="grid"><div class="main">
-        <div class="card"><h3>${open ? 'Right now' : 'Tonight'}</h3>${tonight}</div>
+        <div class="card"><h3>${open ? 'Right now' : state === 'closed' ? 'Tonight' : 'US comparison unavailable'}</h3>${tonight}</div>
         <div class="card" id="weekends"><h3>Past weekends on Base</h3><p>Reading the weekend record…</p></div>
       </div><div class="side">
         <div class="card"><h3>What a trade costs</h3>
@@ -135,7 +135,7 @@
     const rows = runs.map((r) => weekendRow(r, sym, Number(st.chain?.multiplier))).filter(Boolean).reverse().slice(0, 5);
     // The weekend in progress: there has been a close since the last recorded open, and the market is still shut.
     const lastTo = rows.length ? rows[0].to : 0;
-    const live = !open && c && c.closeAt > lastTo && !trap && per != null;
+    const live = state === 'closed' && c && c.closeAt > lastTo && !trap && per != null;
     const verdictCell = (r) => {
       if (r.worst > THIN_RT) return `<td class="dim">no<span class="wide"> real</span> market<span class="wide">${isFinite(r.worst) ? ` (−${r.worst.toFixed(0)}% round trip)` : ''}</span></td>`;
       if (Math.abs(r.night) < QUIET) return '<td class="dim"><span class="wide">stayed </span>flat</td>';
