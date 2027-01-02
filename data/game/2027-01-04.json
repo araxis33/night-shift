@@ -1,0 +1,42 @@
+{
+ "date": "2027-01-04",
+ "lockAt": 1799072700,
+ "at": 1798852879,
+ "stocks": [
+  {
+   "ticker": "ANT",
+   "name": "Anthropic",
+   "close": 144.7,
+   "ah": 143.01,
+   "ref": 143.01
+  },
+  {
+   "ticker": "CRWV",
+   "name": "CoreWeave",
+   "close": 51.57,
+   "ah": 51.2191,
+   "ref": 51.2191
+  },
+  {
+   "ticker": "ORCL",
+   "name": "Oracle",
+   "close": 111.04,
+   "ah": 110.3,
+   "ref": 110.3
+  },
+  {
+   "ticker": "HIMS",
+   "name": "Hims & Hers",
+   "close": 12,
+   "ah": 11.9211,
+   "ref": 11.9211
+  },
+  {
+   "ticker": "MU",
+   "name": "Micron",
+   "close": 680.03,
+   "ah": 675.62,
+   "ref": 675.62
+  }
+ ]
+}
